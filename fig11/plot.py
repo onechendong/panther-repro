@@ -72,7 +72,7 @@ def main():
     leak = "incl. leakage" if d["leakage"] else "dynamic energy only"
     kind = "SGD" if a.batch == 1 else f"mini-batch SGD, batch {a.batch} (read/write / {a.batch})"
     ax.set_title(f"{'Fig. 11' if a.batch == 1 else 'Fig. 12'} reproduction: {kind} energy per layer, normalized to Our Design ({leak}; PUMA simulator 244e5c7).\n"
-                 f"Base (mvm), Base (opa/mvm): serial read/write {d['rw_per_block_J'] * 1e6:.2f} uJ per 128x128 block, fitted to the paper's Fig. 12 read/write segments; first layer without MTVM (inferred)",
+                 f"Base (mvm), Base (opa/mvm): serial read/write {d['rw_per_block_J'] * 1e6:.2f} uJ per 128x128 block, fitted to the paper's Fig. 12 read/write segments; Base (opa/mvm) OPA adds a per-example write of dH (E x F x M) into crossbars; first layer without MTVM (inferred)",
                  fontsize=8.5, color="#666666", loc="left", pad=26)
     fig.subplots_adjust(bottom=0.40, left=0.06, right=0.9, top=0.86)
     fig.savefig(a.out, dpi=200)

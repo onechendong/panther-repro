@@ -8,7 +8,9 @@ Gates (assert, else every number below is meaningless):
 Conv layer of Table 4 = per-image work at P = E x F output positions = linear model at b = P (benchmark OuterProduct is inside the batch loop).
 Base_mvm hypothesis H(S, f): cmosOP(P) + per weight update serial read + write of every weight crossbar,
   crossbars = blocks x S, blocks = ceil(in/128) x ceil(out/128), cost per crossbar = (xbar_rd + xbar_wr) x f; f = 1 (constants as shipped), 32 (undo the /32 in xbar_rd_pow).
-Base_opa/mvm hypothesis: Base_mvm with the cmosOP OPA segment scaled 35.10 / 37.28 (paper 7.3: ReRAM MVM vs CMOS OPA per 128 ops).
+Base_opa/mvm (conv only, PipeLayer, paper 5.4.3): weight gradient by ReRAM MVM with dH as the convolution kernel -> OPA segment = cmosOP OPA x 35.10 / 37.28
+  (paper 7.3: ReRAM MVM vs CMOS OPA per 128 ops) + per example a serial write of dH laid out as a crossbar kernel, E x F rows x M columns:
+  ceil(EF/128) x ceil(M/128) blocks x the same RW constant, not amortized over the batch (dH differs per example). FC layers: = Base_mvm.
 RW constant: one value per 128x128 block, fitted only to the read/write (blue) segments of the paper's Fig. 12 Base (mvm) bars (batch 64 -> RW / 64).
 Hold-outs, not used in the fit: every other Fig. 12 segment and total, Fig. 11 text ranges (SGD, batch 1), batch 1024 (~1.18x), time vs Base_digital 7.16x.
 """
@@ -149,7 +151,8 @@ def main():
         p = m["panther"]
         rw = {h: blocks[g] * h[0] * h[1] * rw1 for h in H}
         opamvm = m["cmosOP"]["total"] - m["cmosOP"]["OPA"] * (1 - 35.10 / 37.28)
-        table.append(dict(label=label, g=g, P=P, fc=fc, p=p, m=m, rw=rw, opamvm=opamvm, blocks=blocks[g]))
+        dh_blocks = 0 if fc else math.ceil(P / XBAR) * math.ceil(NETS[by[g][1]][1][0][1] / XBAR)  # dH kernel E x F rows x M cols
+        table.append(dict(label=label, g=g, P=P, fc=fc, p=p, m=m, rw=rw, opamvm=opamvm, blocks=blocks[g], dh_blocks=dh_blocks))
     print(f"\nper Fig. 11 bar group, ratio to Our Design (PANTHER); P = E x F; RW hypotheses H(S, f)")
     print(f"{'layer':11s} {'P':>5s} {'blk':>4s} | {'dig':>5s} {'dig104':>6s} {'cmosOP':>6s} | {'cyc dig':>7s} | " + " ".join(f"S{S}f{f:<3d}" for S, f in H))
     for r in table:
@@ -173,7 +176,7 @@ def main():
     for h in H:
         print(f"        H S={h[0]:2d} f={h[1]:2d}: " + " ".join(f"{v:6.2f}" for v in ranges(h[0] * h[1] * rw1)))
     print(f"Fig. 12 (RW / 64), Base (mvm) totals:  FC {ranges(x, 64)[0]:.2f}-{ranges(x, 64)[1]:.2f}  conv {ranges(x, 64)[2]:.2f}-{ranges(x, 64)[3]:.2f}")
-    om = [(r["opamvm"] + r["blocks"] * x / 64) / r["p"]["total"] for r in table if not r["fc"] and r["label"] != "Conv2 C=64"]
+    om = [(r["opamvm"] + r["dh_blocks"] * x + r["blocks"] * x / 64) / r["p"]["total"] for r in table if not r["fc"] and r["label"] != "Conv2 C=64"]
     print(f"                    opa/mvm, fit:  conv {min(om):.2f}-{max(om):.2f}")
     big = [r["m"]["cmosOP"]["total"] / r["p"]["total"] for r in table]
     print(f"hold-out b1024 (RW -> 0): Base_mvm / PANTHER {min(big):.3f}-{max(big):.3f}")
@@ -187,14 +190,16 @@ def main():
               + f" | {r['m']['digital104']['total'] / p['total']:6.2f} {r['m']['cmosOP']['total'] / p['total']:6.3f} {r['blocks'] * x / p['total']:7.2f}")
     print("\n" + PAPER)
     if a.json:
-        def segs(q, P, opa_scale=1.0, rw=0.0):
-            return dict(Other=q["Other"] / P, OPA=q["OPA"] * opa_scale / P, MTVM=q["MTVM"] / P, MVM=q["MVM"] / P, RW=rw / P)
+        def segs(q, P, opa_scale=1.0, rw=0.0, opa_add=0.0):
+            return dict(Other=q["Other"] / P, OPA=(q["OPA"] * opa_scale + opa_add) / P, MTVM=q["MTVM"] / P, MVM=q["MVM"] / P, RW=rw / P)
         out = dict(leakage=not a.no_leakage, rw_per_block_J=x, rows=[])
         for r in table:
             P, m = r["p"]["total"], r["m"]
             bars = {"Base (digital)": segs(m["digital104"], P), "Base (mvm)": segs(m["cmosOP"], P, rw=r["blocks"] * x)}
-            if not r["fc"] or r["g"] in ("D14", "D15", "D16"):
-                bars["Base (opa/mvm)"] = segs(m["cmosOP"], P, 35.10 / 37.28, r["blocks"] * x)
+            if not r["fc"]:
+                bars["Base (opa/mvm)"] = segs(m["cmosOP"], P, 35.10 / 37.28, r["blocks"] * x, r["dh_blocks"] * x)
+            elif r["g"] in ("D14", "D15", "D16"):  # PipeLayer OPA is conv only; the paper draws VGG FC bars equal to Base (mvm)
+                bars["Base (opa/mvm)"] = bars["Base (mvm)"]
             bars["Our Design"] = segs(r["p"], P)
             out["rows"].append(dict(label=r["label"], net="MLP" if r["g"].startswith("mL") else "Vgg16", P=r["P"], bars=bars))
         json.dump(out, open(a.json, "w"), indent=1)
