@@ -73,7 +73,16 @@ The one outlier, 4 bits at CRS 50,048, is a configuration at a tipping point; it
 | seed 2 | 19.0 | 14.7 | 23.4 | 7.9 % |
 | seed 1 | 18.6 | 23.5 | 29.3 | 7.7 % |
 
-- The seed spread (14.6 - 29.3) is larger than any gap between us and the authors in the other 15 configurations (at most 0.7, Top-5 at 78k), so the code is not the cause.
+- The seed spread (14.6 - 29.3) is larger than any gap between us and the authors in the other 15 configurations (at most 0.7, Top-5 at 78k, all at seed 0), so the code is not the cause.
+- The other partly trained configuration, 5 bits at CRS 50,048, is seed-sensitive too. Seed 0 follows the authors' run at every checkpoint, seed 1 ends 23 points higher:
+
+| 5 bits, CRS 50,048 | Top-5 @ 20k | @ 40k | @ 78k | Slice 0-3 saturation after 50k |
+|---|---|---|---|---|
+| authors (`9ff475e`) | 37.5 | 40.6 | 47.2 | 5.1 % |
+| seed 0 | 37.7 | 39.7 | 46.5 | 5.1 % |
+| seed 1 | 45.3 | 56.4 | 70.4 | 4.6 % |
+
+  So the close match of single runs holds for this code and seed, and configurations that end between failure and the float baseline vary by tens of points with the seed. Their Fig. 9 values (both CRS 50,048 columns at 4 and 5 bits) are one draw each, in the paper and here. Configurations near 98 % or near chance were not re-run with other seeds.
 - Across the four runs, more saturation goes with lower accuracy. With 4 bits a slice holds few updates and CRS clears it only every 782 batches, so slices fill up between resolves; a saturated cell drops its share of the update, the weights learn less, and the next window saturates more. Small differences before step 20k are amplified.
 - The authors' run is the most saturated of the four and lies outside our three seeds. Whether it is an unlucky draw or an unpublished setting that raises saturation slightly cannot be told apart with three seeds.
 
