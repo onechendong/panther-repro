@@ -7,19 +7,73 @@ Reproduction of the training-accuracy and energy results of *PANTHER: A Programm
 | Fig. 9: bit-sliced weights, saturation and Top-5 accuracy vs CRS interval | all 16 runs (3/4/5/6 bits per slice x CRS every 64/1,024/4,096/50,048 examples) + float baseline, VGG-16 / CIFAR-100, 78,200 steps | `fig9_pilot/` |
 | Sec. 7.8: ReRAM endurance (paper assumes 5 % conductance change per batch) | measured per-slice cell writes during a full 5-bit, CRS 1,024 run | `fig9_pilot/count_writes.py`, `fig9_pilot/plot_endurance.py` |
 | Fig. 11 / 12: per-layer energy vs Base(digital), Base(mvm), Base(opa/mvm) | PUMA simulator runs for every Table 4 layer, recomputed and plotted | `fig11/` |
-| Fig. 14(b): energy-efficiency ratio of Variant #2 / #3 vs batch size | the curve's form (1 + c / batch) and its constant, against our constants | `fig11/fig14b.py` |
+
+Not reproduced: Fig. 10, 13, 14, 15 (reasons in [Not reproduced](#not-reproduced)). Work beyond the paper: [Beyond the reproduction](#beyond-the-reproduction).
 
 ## Layout
 
 ```
 fig9_pilot/   PyTorch reimplementation of the authors' TensorFlow simulator, training, Colab batch runner, plots
 fig11/        PUMA compiler + simulator pipeline (Colab CPU), energy recompute, plots
+scripts/pipeline_diagram.py   draws images/pipeline.png (reproduction pipeline)
 colab_resume.sh   start or resume the current Colab job after a runtime is recycled
-puma_repro/   early Docker attempt at the PUMA MLP simulation (kept for reference)
+puma_repro/   early Docker attempt at the PUMA MLP simulation (kept for reference, superseded by fig11/)
 data/author_fig9/paper_fig9_digitized.json   the paper's Fig. 9 curves digitized from the figure
 data/fig11/paper_fig12_digitized.json        the paper's Fig. 12 bars digitized from the figure
+data/fig11/bars_dynamic.json                 Fig. 11/12 bars written by recompute.py --no-leakage --json (input of plot.py, fig14b.py)
 data/endurance/writes_b5_crs1024.json       per-slice cell-write counts of the full 5-bit, CRS 1,024 run
+results/fig9/runs/<run>/log.jsonl            training log of every Fig. 9 run (one JSON row per 500 steps)
+results/fig11/sim/<layer>-<config>/          PUMA simulator output per layer and constant set (harwdare_stats.txt, energy.json)
+images/*_repro.png, author_data_fig9.png, pipeline.png   our plots (the paper's figures are not distributed)
 ```
+
+## Environment
+
+| Part | Platform | Software |
+|---|---|---|
+| Fig. 9 training (16 runs + 3 extra seeds + float + write-count run) | Google Colab, NVIDIA L4 (22 GiB, driver 580.82.07), Xeon 2.20 GHz 12 cores, 52 GB RAM, Ubuntu 24.04 | Python 3.13, torch 2.14.1+cu130, torchvision 0.29.1, numpy 2.4.6, CUDA 13.0, cuDNN 9.29; TF32 for convolutions on (PyTorch default), TF32 matmul off |
+| Fig. 11/12 simulation | Google Colab CPU runtime | PUMA compiler `7c72869`, PUMA simulator `training` @ `244e5c7`, Python 2.7 env with numpy 1.16.2 (built by `fig11/toolchain.sh`) |
+| Analysis, plots, unit tests | macOS (Apple Silicon) | Python 3.12, `requirements.txt` |
+
+Each training run takes about 2.2 h on the L4 (Adam, lr 1e-4, batch 64, 78,200 steps = 100 epochs, VGG-16, CIFAR-100). Runs started after commit `d9057ab` also append the live environment (commit, versions, numeric flags) to `RUN_DIR/env.jsonl`.
+
+## Dependencies
+
+- Training / analysis: `pip install -r requirements.txt` (torch 2.15.0, torchvision 0.29.2, numpy 2.5.5, matplotlib 3.11.2, pillow 13.0.0; pillow is used by the digitizers and `fig14a/b.py`). Colab used the torch/numpy versions in the table above; results do not depend on the minor version.
+- Simulator: `fig11/toolchain.sh` clones and builds both PUMA repositories at the pinned commits and creates the Python 2.7 env; needs `git`, a C++ compiler and network access (about 10 min on Colab).
+
+## Build
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # analysis + training
+bash fig11/toolchain.sh                                               # on a Colab/Linux VM: PUMA compiler + simulator under /content
+python fig9_pilot/test_slicing.py && python fig9_pilot/test_author.py # optional unit tests of the gradient filter
+```
+
+## Dataset / trace
+
+- CIFAR-100, python version (`cifar-100-python.tar.gz`, https://www.cs.toronto.edu/~kriz/cifar.html), extracted to `DATA_DIR/cifar-100-python`; 50,000 training images, standard augmentation in `fig9_pilot/pilot.py`. Not distributed here.
+- Authors' per-step Fig. 9 logs: [Aayush-Ankit/puma-tensorflow](https://github.com/Aayush-Ankit/puma-tensorflow) commit `9ff475e`, directory `extractedsimulationdata/` (removed at HEAD). About 150 MB, so not copied; check out that commit and pass the directory to `plot_fig9.py --author`.
+- Fig. 11/12 has no dataset: the simulator runs the authors' single-layer benchmarks for the layers of paper Table 4 with random inputs; its outputs are in `results/fig11/sim/`.
+- The paper's figures (`images/fig09.png`, `fig12.png`, `fig14.png`) are inputs of the digitizers but are not distributed (copyright); the digitized values are (`data/author_fig9/`, `data/fig11/`).
+
+## Configuration
+
+- Fig. 9 run: `train_author.py DATA_DIR --out RUN_DIR --bits {3,4,5,6,float} --crs EXAMPLES [--seed N]`; the run name `b<bits>_crs<examples>[_s<seed>]` encodes the whole configuration. Fixed: 16-bit weights as 8 slices (authors' public setting), Adam lr 1e-4, batch 64, 78,200 steps, log every 500 steps, saturation sampled every 97 steps. `config.json` is kept for the runs whose copy could be fetched; the others equal it except `bits`, `crs_every_steps` (= examples / 64) and `seed`.
+- Fig. 11 constant sets: `panther`, `digital`, `cmosOP` (shipped with the simulator) and `digital104` (CMOS MVM at Fig. 1's 10.4x); layer sizes from paper Table 4 in `fig11/sim_*.sh`.
+- Energy recompute: `recompute.py --no-leakage` (dynamic only, as reported), `--fig12` the digitized bars used for the one fitted constant, `--root` the simulator output directory.
+
+## Reproduction procedure
+
+Every command below runs from the repository root. Steps 1-2 need hours of GPU/CPU; steps 3-5 reproduce every plot and number from the committed results in under a minute.
+
+1. Fig. 9 training (GPU): for bits in 3 4 5 6 and crs in 64 1024 4096 50048: `python fig9_pilot/train_author.py DATA_DIR --out runs/b${bits}_crs${crs} --bits $bits --crs $crs`; plus `--bits float --out runs/float`, seeds `--seed 1/2` for `b4_crs50048` and `--seed 1` for `b5_crs50048`, and `python fig9_pilot/count_writes.py ...` for the write-count run. On Colab use `fig9_pilot/colab_batch.py` / `colab_resume.sh`.
+2. Fig. 11/12 simulation (CPU): `bash fig11/toolchain.sh; bash fig11/sim_mlp.sh; bash fig11/sim_conv.sh; bash fig11/sim_layers.sh` (each sim saved by `save_one.sh`); collect into a directory laid out like `results/fig11/sim/`.
+3. Fig. 9 plot: `python fig9_pilot/plot_fig9.py results/fig9/runs images/fig9_repro.png --float results/fig9/runs/float --paper data/author_fig9/paper_fig9_digitized.json`
+4. Fig. 11/12 energy: `python fig11/recompute.py --root results/fig11/sim --no-leakage --json data/fig11/bars_dynamic.json` (prints the gates and every checked number; output equals the committed JSON), then `python fig11/plot.py data/fig11/bars_dynamic.json images/fig11_repro.png` and `python fig11/plot.py data/fig11/bars_dynamic.json images/fig12_repro.png --batch 64 --paper data/fig11/paper_fig12_digitized.json`
+5. Sec. 7.8 endurance: `python fig9_pilot/plot_endurance.py data/endurance/writes_b5_crs1024.json images/endurance_repro.png`
+
+`recompute.py` defaults `--root` to our own Google Drive working copy (`~/Library/CloudStorage/GoogleDrive-*/*/panther_runs/fig11`); always pass `--root results/fig11/sim` in a clone. `fig11/fig14a.py` and `fig14b.py` additionally need the paper's Fig. 14 image at `images/fig14.png` (not distributed). `images/pipeline.png` is drawn by `python scripts/pipeline_diagram.py`.
 
 ## Fig. 9
 
@@ -45,9 +99,11 @@ On Colab, `fig9_pilot/colab_batch.py` runs several configs in sequence and mirro
 ### Plot
 
 ```sh
-python fig9_pilot/plot_fig9.py RUNS_DIR fig9.png --float RUN_DIR_OF_FLOAT \
+python fig9_pilot/plot_fig9.py results/fig9/runs images/fig9_repro.png --float results/fig9/runs/float \
     --paper data/author_fig9/paper_fig9_digitized.json   # or --author DIR for the authors' raw logs
 ```
+
+`images/author_data_fig9.png` is the Fig. 9 layout drawn from the authors' raw per-step logs (`9ff475e`, unsmoothed) with a one-off script not kept in this repository.
 
 `--paper` overlays the curves digitized from the paper's figure (`digitize_fig9.py`); `--author` overlays the authors' per-step logs from puma-tensorflow commit `9ff475e` (`extractedsimulationdata/`, removed at HEAD). Our saturation curves are drawn as an 8-point (4,000-step) moving mean (`--smooth`, 1 = raw): a logged value averages only ~6 samples of its 500-step window, at CRS phases that drift between windows, which shows up as a saw-tooth that the authors' per-step logs do not have. Accuracy is drawn as logged (full 500-step means).
 
@@ -92,7 +148,7 @@ The one outlier, 4 bits at CRS 50,048, is a configuration at a tipping point; it
 
 1. `fig11/toolchain.sh`: builds the PUMA compiler ([illinois-impact/puma-compiler](https://github.com/illinois-impact/puma-compiler) `7c72869`) and simulator ([Aayush-Ankit/puma-simulator](https://github.com/Aayush-Ankit/puma-simulator) `training` branch @ `244e5c7`) with a Python 2.7 env.
 2. `fig11/sim_mlp.sh`, `fig11/sim_conv.sh`, `fig11/sim_layers.sh`: simulate each layer of paper Table 4 with the authors' constant sets `panther`, `digital`, `cmosOP`, plus `digital104` (CMOS MVM energy at Fig. 1's 10.4x instead of the shipped 4.17x). Conv layers are simulated at batch 1, 2 (and 4, 16 as a check) and extrapolated linearly to the E x F output positions of Table 4. Each finished sim is saved to Drive at once (`save_one.sh`).
-3. `fig11/recompute.py`: recomputes energy from access counts x pJ per access, with three gates (recompute == simulator; `digital104` from `digital` counts == simulated; batch-linear extrapolation predicts batch 4/16 within 1 %), and fits the unpublished Base(mvm) serial read/write cost to the paper's Fig. 12. `--no-leakage` gives dynamic energy only; `--json` writes the bars. Reads Drive by default; `--root data/fig11/sim` reads a local copy (Drive's on-demand download can stall a read).
+3. `fig11/recompute.py`: recomputes energy from access counts x pJ per access, with three gates (recompute == simulator; `digital104` from `digital` counts == simulated; batch-linear extrapolation predicts batch 4/16 within 1 %), and fits the unpublished Base(mvm) serial read/write cost to the paper's Fig. 12. `--no-leakage` gives dynamic energy only; `--json` writes the bars. Reads Drive by default; `--root results/fig11/sim` reads the committed copy.
 4. `fig11/digitize_fig12.py`: reads every bar of the paper's Fig. 12 image (`images/fig12.png`) segment by segment into `data/fig11/paper_fig12_digitized.json` (y from the 10 gridlines, residual 0.05 px; one pixel = 0.03 units; bars the paper cuts at 4.5 are flagged).
 5. `fig11/plot.py BARS.json fig11.png [--batch 64] [--paper data/fig11/paper_fig12_digitized.json]`: the paper's layout; `--batch 64` amortizes the read/write over a mini-batch (Fig. 12); `--paper` marks each bar's paper total.
 
@@ -140,11 +196,22 @@ Remaining differences:
 - If every write costs one endurance cycle, slices 0-3 last under a year: the low slices the paper flags as the weak point ("redundancy in low slices") limit the chip. The paper's rule, wear in proportion to the conductance change, is its assumption; it gives no source for it.
 - The run uses the authors' public setting (5 bits in every slice); the paper's text slices 32-bit weights as 44466555.
 
-## Fig. 14(b): Variant #2 vs #3 energy
+## Not reproduced
 
-`fig11/fig14b.py` digitizes the paper's Fig. 14(b). The curve is 1 + c / batch with c = 2,273 at all eight batch sizes from 64 to 8,192 (each point's c within 2,240 - 2,318): Variant #3 pays one commit per batch (read the third crossbar copy, write the two working copies) worth about 2,273 examples of outer-product updates. Our constants predict a smaller c: OPA per example per 128 x 128 block from the simulator (11.37 nJ) and the read/write constant fitted to Fig. 12 (3,083 nJ per block) give c = 271 (one read + write) or 542 (two writes), 8.4x or 4.2x below the paper. The form is reproduced; the commit cost is not, and the paper does not state it. Fig. 13 (execution time per phase) is not reproduced: it needs a per-phase cycle count that the public simulator does not report.
+| Paper result | Why |
+|---|---|
+| Fig. 10 (mixed slice widths) | no energy model for heterogeneous slicing in the paper or in the authors' simulator |
+| Fig. 13 (execution time per phase) | the public simulator does not report per-phase cycle counts |
+| Fig. 15 (vs GPU) | needs the paper's RTX 2080-Ti; we only had a Colab L4 |
+| Fig. 14 (Variant #2 / #3 storage density and energy) | analyzed (`fig11/fig14a.py`, `fig14b.py`, plots `images/fig14a_repro.png`, `fig14b_repro.png`) but cannot be matched without undocumented parameters; below |
 
-`fig11/fig14a.py` checks Fig. 14(a) (storage density, no area numbers in the paper). The paper curve starts at 1.50 at batch 64, which is 3 crossbar copies (Variant #3) over 2 (Variant #2) with almost no buffer, and crosses 1 near batch 800. It is a straight line in log2(batch) (ratio = 2.42 - 0.149 log2 B, max error 0.028, 2 px). A Variant #2 shared memory that grows linearly with the batch gives 3 / (2 + qB): best fit max error 0.14, wrong shape (flat, then steep). With the PUMA area constants (crossbar, ADC, DAC, sample-and-hold per crossbar; eDRAM 0.086 mm2 per 64 KB), even the smallest buffer (one input and one gradient vector per 128 x 128 block per example) against the largest crossbar copy puts the crossover at batch 15, not ~800. Fig. 14(a) is therefore not reproduced: the paper's area model is neither linear in the batch nor based on the public constants, and it is not described.
+### Why Fig. 14 cannot be matched
+
+Both panels depend on a parameter or model the paper does not give, so any match would be a fit to the curve being checked, not a reproduction. We report the analysis, not a reproduction.
+
+(b) energy ratio vs batch: `fig14b.py` digitizes the curve. It is 1 + c / batch with c = 2,273 at all eight batch sizes from 64 to 8,192 (each point's c within 2,240 - 2,318): Variant #3 pays one commit per batch (read the third crossbar copy, write the two working copies) worth about 2,273 examples of outer-product updates. The form is reproduced. The commit cost is not stated in the paper. Our constants, OPA per example per 128 x 128 block from the simulator (11.37 nJ) and the read/write constant fitted to Fig. 12 (3,083 nJ per block), give c = 271 (one read + write) or 542 (two writes), 8.4x or 4.2x below the paper. Matching would need a free commit constant fitted to the very curve being checked.
+
+(a) storage density vs batch (no area numbers in the paper): `fig14a.py` digitizes the curve. It starts at 1.50 at batch 64, which is 3 crossbar copies (Variant #3) over 2 (Variant #2) with almost no buffer, and crosses 1 near batch 800. It is a straight line in log2(batch) (ratio = 2.42 - 0.149 log2 B, max error 0.028, 2 px). A Variant #2 shared memory that grows linearly with the batch gives 3 / (2 + qB): best fit max error 0.14, wrong shape (flat, then steep). With the public PUMA area constants (crossbar, ADC, DAC, sample-and-hold per crossbar; eDRAM 0.086 mm2 per 64 KB), even the smallest buffer (one input and one gradient vector per 128 x 128 block per example) against the largest crossbar copy puts the crossover at batch 15, not ~800. The paper's area model is neither linear in the batch nor based on the public constants, and it is not described.
 
 ## Settings inferred, not stated by the authors
 
@@ -157,6 +224,22 @@ Reported as inferred and validated against the paper, never as the authors' sett
 - Base(opa/mvm) OPA (conv layers): ReRAM MVM energy (CMOS OPA x 35.10 / 37.28, Sec. 7.3) plus, for every example, a serial write of the layer gradient dH into crossbars. Sec. 5.4.3 states the mechanism (PipeLayer computes the weight gradient by MVM with dH as the convolution kernel, so dH must be written into a crossbar); the layout is ours: dH as a kernel of E x F rows by M columns, ceil(EF / 128) x ceil(M / 128) blocks at the read/write constant fitted above, not amortized over the batch because dH differs per example. No new parameter. The layout explains the pattern: late layers with E x F = 1 or 4 still occupy a full block per 128 output channels, while their own work is tiny (L13 +0.79, L10/L11 +0.18); Conv1 has 1,024 positions (8 blocks, +0.38). Every conv layer lands within 0.03 of the paper's extra OPA (one image pixel). FC layers: the paper draws Base(opa/mvm) equal to Base(mvm) (PipeLayer's method is conv only), and so do we.
 - First layer of each network (MLP L1, VGG L1) has no MTVM: there is no error to propagate to the input. The paper's Fig. 12 draws no MTVM there; the authors' single-layer benchmarks always run it, so `recompute.py` removes that segment (its buffer traffic stays in Other). This moves VGG L1 Base(mvm) from 1.17x to 1.37x (paper 1.30x) and MLP L1 to 2.20x (paper 2.15x).
 - Conv2 input channels C = 32 as Table 4 states (its weight size, 0.035 MB = 32 x 64 x 9 x 2 B, agrees), although VGG-16's Conv1 outputs 64.
+
+## Beyond the reproduction
+
+Work the paper does not contain or does not document, with pointers:
+
+- Sec. 7.8 endurance experiment: the paper only assumes 5 % conductance change per batch; we designed and ran a measurement of per-slice cell writes over a full training (`count_writes.py`, [Sec. 7.8](#sec-78-endurance)), and showed that a write-counting wear model shortens the lifetime of slices 0-3 to under a year.
+- Base(opa/mvm) mechanism: the paper's extra OPA energy is explained by a per-example serial write of dH into crossbars (Sec. 5.4.3), with no new parameter; every conv layer within 0.03 ([Settings inferred](#settings-inferred-not-stated-by-the-authors)).
+- First-layer MTVM removal: the authors' benchmarks run MTVM on the first layer, which has no error to propagate; removing it moves VGG L1 to the paper's value (same section).
+- Dense15 size issue: Table 4 gives Dense15 as 4096 x 4096 while the authors' benchmark is 4096 x 512; the likely cause (not verified) of the one read/write segment outside 0.05 and the low Dense15 Fig. 11 ratio.
+- Leakage vs dynamic energy: with leakage Dense15 (66 tiles) falls outside the paper's range; dynamic-only fits every layer, so the paper's figures are dynamic energy (inferred).
+- Seed sensitivity: three seeds of 4-bit and two of 5-bit at CRS 50,048 show that configurations between failure and the float baseline vary by tens of points, which explains the one Fig. 9 outlier ([Fig. 9 Result](#result)).
+- Float baseline: not in the paper; separates the effect of the CRS interval from the model's own accuracy limit.
+- Authors' saturation statistic: identified the float16 `tf.size` overflow that makes large tensors count 0 ([Fig. 9 Model](#model)).
+- Fig. 12 fit protocol: one constant fitted on one segment type, every other segment and the Fig. 11 text numbers held out ([validation](#how-the-unpublished-parts-are-validated)).
+- Fig. 14 analysis: functional form of (b) recovered and its constant compared; (a) shown to be incompatible with a linear buffer model and the public area constants ([Why Fig. 14 cannot be matched](#why-fig-14-cannot-be-matched)).
+- Paper discrepancies: list below.
 
 ## Discrepancies found in the paper
 

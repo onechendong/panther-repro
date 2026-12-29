@@ -1,0 +1,12 @@
+{
+ "method": "author",
+ "data": "cifar100",
+ "bits": "float",
+ "crs_examples": null,
+ "crs_every_steps": null,
+ "batch": 64,
+ "lr": 0.0001,
+ "seed": 0,
+ "log_every": 500,
+ "sample_every": 97
+}

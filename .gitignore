@@ -1,7 +1,7 @@
 # code only: ignore everything, then allow the listed files
 *
 !.gitignore
-!README.md
+!/README.md
 !requirements.txt
 !fig9_pilot/
 !fig9_pilot/*.py
@@ -21,3 +21,26 @@ __pycache__/
 !data/fig11/paper_fig12_digitized.json
 !data/endurance/
 !data/endurance/writes_b5_crs1024.json
+!data/fig11/bars_dynamic.json
+!results/
+!results/fig9/
+!results/fig9/runs/
+!results/fig9/runs/*/
+!results/fig9/runs/*/log.jsonl
+!results/fig9/runs/*/config.json
+!results/fig11/
+!results/fig11/sim/
+!results/fig11/sim/*/
+!results/fig11/sim/*/harwdare_stats.txt
+!results/fig11/sim/*/energy.json
+!images/
+!images/fig9_repro.png
+!images/fig11_repro.png
+!images/fig12_repro.png
+!images/endurance_repro.png
+!images/fig14a_repro.png
+!images/fig14b_repro.png
+!images/author_data_fig9.png
+!images/pipeline.png
+!scripts/
+!scripts/*.py

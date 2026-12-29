@@ -1,0 +1,46 @@
+Access and energy distribution of dynamic energy: 
+Component                 num_access              percent
+tile_control                4649114               0.20 %
+edctrl                      169603                0.07 %
+xbOutmem                    1234944               0.17 %
+xbar_mtvm                   18432                 45.6 %
+edram_bus                   176131                0.45 %
+xbar_rd                     0                     0.0 %
+xbar_op                     18432                 4.65 %
+edram                       176131                1.31 %
+xbar_mvm                    18432                 45.6 %
+adc                         0                     0.0 %
+imem_t                      826                   0.00 %
+noc_inter                   0                     0.0 %
+core_control                782706                0.17 %
+mux2                        4718592               0.0 %
+mux1                        4718592               0.0 %
+xbInmem_wr                  55296                 0.00 %
+alu_sna                     5308416               0.20 %
+dac                         0                     0.0 %
+noc_intra                   82907                 1.16 %
+alu_mul                     512                   0.00 %
+snh                         4718592               3.58 %
+xbar_wr                     0                     0.0 %
+dmem                        331968                0.16 %
+imem                        3196                  0.00 %
+alu_act                     0                     0.0 %
+edctrl_counter              6912                  0.00 %
+xbInmem_rd                  6912                  0.01 %
+alu_other                   38912                 0.00 %
+alu_div                     0                     0.0 %
+rbuff                       6848                  0.05 %
+
+leakage_power: 247.909347653
+node_area: 99.4071733152
+leakage_energy: 1.64034753753e-05
+tile_area: 0.443768888781
+core_area: 0.0296594732947
+dynamic_energy: 0.000115019297764
+total_energy: 0.00013142277314
+average_power: 1583.92215708
+time: 8.2973e-05
+cycles: 82973
+peak_power: 3989.18380303
+network packet injection rate: 0.000245633548033
+number of tiles mapped: 9
