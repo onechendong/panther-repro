@@ -103,7 +103,7 @@ python fig9_pilot/plot_fig9.py results/fig9/runs images/fig9_repro.png --float r
     --paper data/author_fig9/paper_fig9_digitized.json   # or --author DIR for the authors' raw logs
 ```
 
-`images/author_data_fig9.png` is the Fig. 9 layout drawn from the authors' raw per-step logs (`9ff475e`, unsmoothed) with a one-off script not kept in this repository.
+`images/author_data_fig9.png` is the Fig. 9 layout drawn from the authors' raw per-step logs (`9ff475e`, 100-step means): `python fig9_pilot/plot_author_fig9.py AUTHOR_DIR images/author_data_fig9.png`, AUTHOR_DIR = `extractedsimulationdata/` of that commit.
 
 `--paper` overlays the curves digitized from the paper's figure (`digitize_fig9.py`); `--author` overlays the authors' per-step logs from puma-tensorflow commit `9ff475e` (`extractedsimulationdata/`, removed at HEAD). Our saturation curves are drawn as an 8-point (4,000-step) moving mean (`--smooth`, 1 = raw): a logged value averages only ~6 samples of its 500-step window, at CRS phases that drift between windows, which shows up as a saw-tooth that the authors' per-step logs do not have. Accuracy is drawn as logged (full 500-step means).
 
