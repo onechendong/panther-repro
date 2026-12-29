@@ -59,7 +59,7 @@ python fig9_pilot/test_slicing.py && python fig9_pilot/test_author.py # optional
 
 ## Configuration
 
-- Fig. 9 run: `train_author.py DATA_DIR --out RUN_DIR --bits {3,4,5,6,float} --crs EXAMPLES [--seed N]`; the run name `b<bits>_crs<examples>[_s<seed>]` encodes the whole configuration. Fixed: 16-bit weights as 8 slices (authors' public setting), Adam lr 1e-4, batch 64, 78,200 steps, log every 500 steps, saturation sampled every 97 steps. `config.json` is kept for the runs whose copy could be fetched; the others equal it except `bits`, `crs_every_steps` (= examples / 64) and `seed`.
+- Fig. 9 run: `train_author.py DATA_DIR --out RUN_DIR --bits {3,4,5,6,float} --crs EXAMPLES [--seed N]`; the run name `b<bits>_crs<examples>[_s<seed>]` encodes the whole configuration. Fixed: 16-bit weights as 8 slices (authors' public setting), Adam lr 1e-4, batch 64, 78,200 steps, log every 500 steps, saturation sampled every 97 steps. Every run has a `config.json` in the format `train_author.py` writes: 5 are the original files (b4_crs64, b4_crs1024, b5_crs64, b5_crs1024, float); the other 16 were rebuilt from the run name and `log.jsonl` (log interval 500, last step 78,200) because their originals could not be fetched; rebuilding the 5 originals the same way gives identical files.
 - Fig. 11 constant sets: `panther`, `digital`, `cmosOP` (shipped with the simulator) and `digital104` (CMOS MVM at Fig. 1's 10.4x); layer sizes from paper Table 4 in `fig11/sim_*.sh`.
 - Energy recompute: `recompute.py --no-leakage` (dynamic only, as reported), `--fig12` the digitized bars used for the one fitted constant, `--root` the simulator output directory.
 
